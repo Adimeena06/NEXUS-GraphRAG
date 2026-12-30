@@ -11,16 +11,22 @@ from app.llm.gemini_client import gemini_client
 
 class EntityExtractor:
 
-    def extract(self, chunk_id: str, text: str) -> ExtractionResult:
+    def extract(
+        self,
+        chunk_id: str,
+        text: str,
+        language: str = "auto"
+    ) -> ExtractionResult:
 
-        if not text.strip():
-            raise ValueError("Text cannot be empty")
+        if not chunk_id or not text.strip():
+            raise ValueError("Chunk ID and text are required")
 
         prompt = f"""
 Extract entities and explicitly supported relationships
 from this document.
 
-Languages: English, Hindi and Hinglish.
+Language: {language}
+Supported languages: English, Hindi and Hinglish.
 
 Rules:
 - Preserve entity names exactly as written.
@@ -28,11 +34,15 @@ Rules:
   CONCEPT, LOCATION, EVENT, DATE.
 - Do not calculate character offsets.
 - Relationships must have exact supporting evidence.
+- Evidence must be copied exactly from the document.
+- Extraction confidence must be between 0 and 1.
+- Confidence measures extraction certainty, not factual truth.
 - Never invent information.
 
 Return only JSON:
 
 {{
+  "language": "English",
   "entities": [
     {{
       "name": "Artificial Intelligence",
@@ -44,7 +54,8 @@ Return only JSON:
       "source_entity": "Artificial Intelligence",
       "target_entity": "Machine Learning",
       "relation_type": "USES",
-      "evidence": "Exact supporting sentence"
+      "evidence": "Exact supporting sentence",
+      "extraction_confidence": 0.95
     }}
   ]
 }}
@@ -71,13 +82,12 @@ DOCUMENT:
                 "Gemini returned invalid JSON"
             ) from error
 
-        # Locate entity names in original text
         entities = []
         entity_lookup = {}
 
         for item in data.get("entities", []):
 
-            name = item["name"].strip()
+            name = item.get("name", "").strip()
 
             if not name:
                 continue
@@ -91,7 +101,6 @@ DOCUMENT:
             )
 
             if not matches:
-                print("Skipping entity not found in text:", name)
                 continue
 
             for match in matches:
@@ -103,16 +112,18 @@ DOCUMENT:
                 )
 
                 entities.append(entity)
-                entity_lookup.setdefault(name.lower(), entity.name)
+                entity_lookup.setdefault(
+                    name.casefold(),
+                    entity.name
+                )
 
-        # Validate and build relationships
         relationships = []
 
         for item in data.get("relationships", []):
 
-            source = item["source_entity"].lower()
-            target = item["target_entity"].lower()
-            evidence = item["evidence"]
+            source = item.get("source_entity", "").casefold()
+            target = item.get("target_entity", "").casefold()
+            evidence = item.get("evidence", "")
 
             if source not in entity_lookup:
                 continue
@@ -120,20 +131,33 @@ DOCUMENT:
             if target not in entity_lookup:
                 continue
 
-            if evidence not in text:
+            if not evidence or not isinstance(evidence, str):
                 continue
+
+            evidence_start = text.find(evidence)
+
+            if evidence_start == -1:
+                continue
+
+            evidence_end = evidence_start + len(evidence)
+
+            confidence = item.get("extraction_confidence")
 
             relationships.append(
                 RelationMention(
                     source_entity=entity_lookup[source],
                     target_entity=entity_lookup[target],
                     relation_type=item["relation_type"].upper(),
-                    evidence=evidence
+                    evidence=evidence,
+                    evidence_start_char=evidence_start,
+                    evidence_end_char=evidence_end,
+                    extraction_confidence=confidence
                 )
             )
 
         return ExtractionResult(
             chunk_id=chunk_id,
+            language=data.get("language", language),
             entities=entities,
             relationships=relationships
         )

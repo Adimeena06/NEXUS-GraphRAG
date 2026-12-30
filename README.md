@@ -1,4 +1,9 @@
-# NEXUS GraphRAG
+# NEXUS GraphRAG|
+![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi)
+![License](https://img.shields.io/badge/License-MIT-green.svg)
+![Build](https://github.com/Adimeena06/NEXUS-GraphRAG/actions/workflows/ci.yml/badge.svg)
+![Status](https://img.shields.io/badge/Status-Research%20Prototype-orange)
 
 ### Agentic Multilingual Graph Retrieval with Explainable Evidence Paths
 

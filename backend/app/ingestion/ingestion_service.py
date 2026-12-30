@@ -12,17 +12,19 @@ from app.graph.graph_extraction_service import graph_extraction_service
 
 class IngestionService:
 
-    def ingest_document(self, file_path: str):
+    def ingest_document(self, file_path: str, original_filename: str = None):
 
         path = Path(file_path)
 
         if not path.exists():
             raise FileNotFoundError(file_path)
 
+        filename = original_filename or path.name
+
         file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
         document_id = file_hash
 
-        print(f"\nProcessing: {path.name}")
+        print(f"\nProcessing: {filename}")
         print("Document ID:", document_id)
 
         # 1. Extract document text
@@ -53,7 +55,7 @@ class IngestionService:
         # 4. Store document in Neo4j
         graph_operations.store_document(
             document_id=document_id,
-            filename=path.name
+            filename=filename
         )
 
         total_entities = 0
@@ -83,7 +85,7 @@ class IngestionService:
                 payload={
                     "document_id": document_id,
                     "chunk_id": chunk_id,
-                    "filename": path.name,
+                    "filename": filename,
                     "chunk_index": chunk["chunk_index"],
                     "text": chunk["text"],
                     "start_char": chunk["start_char"],
@@ -99,7 +101,9 @@ class IngestionService:
 
             graph_result = graph_extraction_service.process_chunk(
                 chunk_id=chunk_id,
-                text=chunk["text"]
+                text=chunk["text"],
+                document_id=document_id,
+                language="auto"
             )
 
             total_entities += graph_result["entities_stored"]
@@ -109,7 +113,7 @@ class IngestionService:
 
         return {
             "document_id": document_id,
-            "filename": path.name,
+            "filename": filename,
             "total_chunks": len(chunks),
             "total_entities": total_entities,
             "total_relationships": total_relationships,
@@ -118,3 +122,4 @@ class IngestionService:
 
 
 ingestion_service = IngestionService()
+

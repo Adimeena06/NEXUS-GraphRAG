@@ -6,26 +6,32 @@ from app.databases.graph_operations import graph_operations
 
 class GraphExtractionService:
 
-    def process_chunk(self, chunk_id: str, text: str) -> dict:
+    def process_chunk(
+        self,
+        chunk_id: str,
+        text: str,
+        document_id: str = None,
+        language: str = "auto"
+    ) -> dict:
 
         if not chunk_id or not text.strip():
             raise ValueError("Chunk ID and text are required")
 
-        # 1. Extract entities and relationships using Gemini
+        if not document_id:
+            raise ValueError("Document ID is required")
+
         result = entity_extractor.extract(
             chunk_id=chunk_id,
-            text=text
+            text=text,
+            language=language
         )
 
         entity_ids = {}
 
-        # 2. Store entities and connect them to the chunk
         for entity in result.entities:
 
             normalized_name = entity.name.casefold()
-            entity_key = (
-                f"{entity.entity_type}:{normalized_name}"
-            )
+            entity_key = f"{entity.entity_type}:{normalized_name}"
 
             entity_id = hashlib.sha256(
                 entity_key.encode("utf-8")
@@ -44,7 +50,6 @@ class GraphExtractionService:
                 entity_id=entity_id
             )
 
-        # 3. Store evidence-backed relationships
         stored_relationships = 0
 
         for relation in result.relationships:
@@ -65,7 +70,12 @@ class GraphExtractionService:
                 target_entity_id=target_id,
                 relation_type=relation.relation_type,
                 evidence=relation.evidence,
-                chunk_id=chunk_id
+                chunk_id=chunk_id,
+                document_id=document_id,
+                evidence_start_char=relation.evidence_start_char,
+                evidence_end_char=relation.evidence_end_char,
+                language=result.language,
+                extraction_confidence=relation.extraction_confidence
             )
 
             stored_relationships += 1
@@ -74,6 +84,7 @@ class GraphExtractionService:
             "chunk_id": chunk_id,
             "entities_stored": len(entity_ids),
             "relationships_stored": stored_relationships,
+            "language": result.language,
             "status": "completed"
         }
 

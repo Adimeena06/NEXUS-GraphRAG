@@ -11,9 +11,8 @@ class GraphRetriever:
         if limit <= 0:
             raise ValueError("Limit must be positive")
 
-        # Extract keywords from the query
         keywords = [
-            word.lower()
+            word.casefold()
             for word in query.split()
             if len(word) > 2
         ]
@@ -22,15 +21,39 @@ class GraphRetriever:
         MATCH (d:Document)-[:CONTAINS]->(c:Chunk)
 
         OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity)
-        OPTIONAL MATCH (e)-[r:RELATED_TO]->(related)
 
-        WITH d, c,
-             collect(DISTINCT e) AS entities,
-             collect(DISTINCT {
-                 relationship: type(r),
-                 target: related.name,
-                 target_id: related.id
-             }) AS relationships
+        WITH d, c, collect(DISTINCT e) AS entities
+
+        OPTIONAL MATCH (source:Entity)-[r:RELATED_TO]->(target:Entity)
+        WHERE r.chunk_id = c.id
+          AND r.document_id = d.id
+          AND r.claim_id IS NOT NULL
+          AND r.evidence_start_char IS NOT NULL
+          AND r.evidence_end_char IS NOT NULL
+
+        WITH d, c, entities,
+             collect(DISTINCT CASE
+                 WHEN r IS NOT NULL THEN {
+                     claim_id: r.claim_id,
+                     relation_type: r.relation_type,
+                     source_entity: source.name,
+                     source_entity_id: source.id,
+                     target_entity: target.name,
+                     target_entity_id: target.id,
+                     evidence: r.evidence,
+                     document_id: r.document_id,
+                     chunk_id: r.chunk_id,
+                     evidence_start_char: r.evidence_start_char,
+                     evidence_end_char: r.evidence_end_char,
+                     language: r.language,
+                     extraction_confidence: r.extraction_confidence
+                 }
+                 ELSE null
+             END) AS raw_relationships
+
+        WITH d, c, entities,
+             [item IN raw_relationships WHERE item IS NOT NULL]
+             AS relationships
 
         WITH d, c, entities, relationships,
              any(
@@ -39,15 +62,22 @@ class GraphRetriever:
              ) AS matched
 
         WHERE matched OR size(entities) > 0
+              OR size(relationships) > 0
 
         RETURN
             d.id AS document_id,
             d.filename AS filename,
             c.id AS chunk_id,
             c.text AS text,
-            [entity IN entities |
-                {id: entity.id, name: entity.name}
+
+            [entity IN entities WHERE entity IS NOT NULL |
+                {
+                    id: entity.id,
+                    name: entity.name,
+                    entity_type: entity.entity_type
+                }
             ] AS entities,
+
             relationships
 
         LIMIT $limit
