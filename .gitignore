@@ -1,0 +1,41 @@
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Testing
+.pytest_cache/
+
+# Machine learning models and caches
+models/
+.cache/
+huggingface/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.onnx
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
